@@ -201,9 +201,10 @@ phrases.
 - **Recall is limited to the dictionary.** The scan finds only phrases in the bundled
   snapshot. New paraphrases, or inflected forms the snapshot does not list, are not found.
 - **Every entry is searchable.** Since 0.2.0 the dictionary and the text are read by the
-  same tokenizer, so every indexed entry (7,924 of the 7,942) is found in a sentence of its
+  same tokenizer, so every indexed entry (7,922 of the 7,942) is found in a sentence of its
   own, except the 6 that are whitelisted on purpose (`tests/parityMatrix.test.ts`). The other
-  18 entries are their own correct form (`diabetic retinopathy` for `diabetic retinopathy (dr)`)
+  20 entries are their own correct form (`diabetic retinopathy` for `diabetic retinopathy (dr)`,
+  `benign tumor` for `benign cancer/tumor`)
   and are never matched, because matching them flagged the standard term. Before,
   entries with a number as a word (`walk 2020`), a digit, `/` or brackets inside a word
   (`f1-score`), or a hyphen written as a space or a Unicode hyphen were missed, and an

@@ -211,7 +211,8 @@ const INDEX_SOURCE = new WeakMap<Map<string, FirstWordEntry[]>, TorturedPhrase[]
  * True when the "tortured" form of an entry reads exactly like its own "correct" form once
  * anything in round or square brackets is dropped from the correct form:
  * `diabetic retinopathy` -> `diabetic retinopathy (dr)`, `supervised learning` ->
- * `supervised (machine) learning`, `traffic patterns` -> `[network] traffic patterns`.
+ * `supervised (machine) learning`, `traffic patterns` -> `[network] traffic patterns`; or like
+ * one of the alternatives a slash offers there: `benign tumor` -> `benign cancer/tumor`.
  * Such an entry names the standard term itself, so matching it flags ordinary text as a
  * synonym-replaced version of the same words. These entries are never matched; they are
  * listed in `DictionaryCoverage.identity`.
@@ -222,7 +223,25 @@ function isIdentityEntry(phrase: TorturedPhrase): boolean {
   if (!tortured) return false;
   if (tortured === entryWords(phrase.correct).join(' ')) return true;
   const unbracketed = phrase.correct.replace(/\([^()]*\)|\[[^\[\]]*\]/g, ' ');
-  return tortured === entryWords(unbracketed).join(' ');
+  if (tortured === entryWords(unbracketed).join(' ')) return true;
+  return slashReadings(unbracketed).some((reading) => tortured === entryWords(reading).join(' '));
+}
+
+/**
+ * Every reading of a text in which a word is written as alternatives joined by slashes
+ * ("benign cancer/tumor" -> "benign cancer", "benign tumor"). Empty for a text without such a
+ * word, for an address, and for more readings than a term can sensibly have.
+ */
+function slashReadings(text: string): string[] {
+  if (!text.includes('/') || /https?:|www\.|doi\.org/i.test(text)) return [];
+  let readings: string[] = [''];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const options = word.split('/').filter(Boolean);
+    if (options.length === 0) continue;
+    readings = readings.flatMap((r) => options.map((o) => (r ? `${r} ${o}` : o)));
+    if (readings.length > 16) return [];
+  }
+  return readings;
 }
 
 /**
@@ -469,6 +488,34 @@ export function dictionaryCoverage(phrases: TorturedPhrase[]): DictionaryCoverag
   return cov;
 }
 
+/** True when every entry of `part` is an entry of `whole`: the same object, or the same two texts. */
+function isPartOf(part: TorturedPhrase[], whole: TorturedPhrase[]): boolean {
+  const objects = new Set<TorturedPhrase>(whole);
+  let texts: Set<string> | null = null;
+  for (const p of part) {
+    if (objects.has(p)) continue;
+    texts ??= new Set(whole.map((w) => `${w?.tortured}\u0000${w?.correct}`));
+    if (!texts.has(`${p?.tortured}\u0000${p?.correct}`)) return false;
+  }
+  return true;
+}
+
+/** Remembered per index: whether it holds an entry that a scan could report (not whitelisted). */
+const REPORTABLE = new WeakMap<Map<string, FirstWordEntry[]>, boolean>();
+function hasReportableEntry(index: Map<string, FirstWordEntry[]>): boolean {
+  let known = REPORTABLE.get(index);
+  if (known === undefined) {
+    known = false;
+    outer: for (const entries of index.values()) {
+      for (const entry of entries) {
+        if (!isWhitelisted(entry.words)) { known = true; break outer; }
+      }
+    }
+    REPORTABLE.set(index, known);
+  }
+  return known;
+}
+
 /**
  * Scan text for tortured phrases using first-word index lookup. Offsets in the result
  * refer to `text` as passed in.
@@ -486,13 +533,15 @@ export function scanForTorturedPhrases(
   }
   const index = firstWordIndex ?? buildFirstWordIndex(dictionary.phrases);
   // An index built from another phrase list would scan that list and report its corrections.
+  // An index over part of the dictionary (a filtered list, a copy) is the caller's choice of what
+  // to scan for and is accepted.
   const source = INDEX_SOURCE.get(index);
-  if (source !== undefined && source !== dictionary.phrases) {
+  if (source !== undefined && source !== dictionary.phrases && !isPartOf(source, dictionary.phrases)) {
     throw new Error('scanForTorturedPhrases: the index was built from a different phrase list than this dictionary');
   }
-  // A dictionary with entries but none that can be matched (single words, malformed entries)
-  // checks nothing, and that must not look like a clean scan.
-  if (index.size === 0) {
+  // A dictionary with entries but none that can be reported (single words, malformed entries,
+  // whitelisted terms only) checks nothing, and that must not look like a clean scan.
+  if (!hasReportableEntry(index)) {
     throw new Error('scanForTorturedPhrases: no entry of the dictionary can be matched, so nothing can be checked');
   }
   const { normalized, map } = normalizeWithMap(text);

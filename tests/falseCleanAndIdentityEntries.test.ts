@@ -54,8 +54,10 @@ describe('an entry whose tortured form is its own correct form is never matched'
       'Patients with diabetic retinopathy were excluded. Document frequency and perceived use were recorded.';
     expect(scanForTorturedPhrases(text, d, index).map((m) => m.tortured)).toEqual([]);
     const cov = dictionaryCoverage(d.phrases);
-    expect(cov.identity.length).toBe(18);
-    expect(cov.identity).toEqual(expect.arrayContaining(['supervised learning', 'mutual information', 'diabetic retinopathy', 'linear programming']));
+    expect(cov.identity.length).toBe(20);
+    expect(cov.identity).toEqual(expect.arrayContaining(['supervised learning', 'mutual information', 'diabetic retinopathy', 'linear programming', 'benign tumor', 'benign cancer']));
+    // one of the alternatives a slash offers on the correct side ("benign cancer/tumor")
+    expect(scanForTorturedPhrases('A benign tumor was removed; a benign cancer is a contradiction.', d, index).map((m) => m.tortured)).toEqual([]);
     // Control: the count of real entries is unchanged apart from the identity ones.
     expect(cov.indexed).toBe(d.phrases.length - cov.identity.length);
   });
@@ -73,6 +75,10 @@ describe('a scan that cannot check anything throws', () => {
     expect(() => scanForTorturedPhrases('mutual information', dict([{ tortured: 'mutual information', correct: 'mutual information (mi)' }])))
       .toThrow(/nothing can be checked/);
   });
+  it('a dictionary of whitelisted entries only', () => {
+    expect(() => scanForTorturedPhrases('machine learning is used', dict([{ tortured: 'machine learning', correct: 'x y' }])))
+      .toThrow(/nothing can be checked/);
+  });
   it('control: one matchable entry is enough', () => {
     expect(scanForTorturedPhrases('alpha beta', dict([{ tortured: 'alpha', correct: 'a' }, { tortured: 'bosom peril', correct: 'breast cancer' }]))).toEqual([]);
   });
@@ -84,6 +90,14 @@ describe('an index built from another phrase list is refused', () => {
   it('index of A with dictionary B throws', () => {
     expect(() => scanForTorturedPhrases('counterfeit consciousness and bosom peril', B, buildFirstWordIndex(A.phrases)))
       .toThrow(/different phrase list/);
+  });
+  it('an index over part of the dictionary is accepted: a filtered list, a copy, equal entries', () => {
+    const both = dict([{ tortured: 'bosom peril', correct: 'breast cancer' }, { tortured: 'counterfeit consciousness', correct: 'artificial intelligence' }]);
+    const text = 'counterfeit consciousness and bosom peril';
+    expect(scanForTorturedPhrases(text, both, buildFirstWordIndex(both.phrases.filter((p) => p.tortured !== 'bosom peril'))).map((m) => m.tortured))
+      .toEqual(['counterfeit consciousness']);
+    expect(scanForTorturedPhrases(text, both, buildFirstWordIndex(both.phrases.slice())).length).toBe(2);
+    expect(scanForTorturedPhrases(text, both, buildFirstWordIndex(structuredClone(both.phrases))).length).toBe(2);
   });
   it('control: index of B with dictionary B scans B', () => {
     expect(scanForTorturedPhrases('counterfeit consciousness and bosom peril', B, buildFirstWordIndex(B.phrases)).map((m) => m.tortured))

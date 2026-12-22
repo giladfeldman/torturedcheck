@@ -6,8 +6,9 @@ Found by an outside review of 0.2.0 (2026-12-22). Each item is pinned by a test 
 (`tests/falseCleanAndIdentityEntries.test.ts`, `tests/loadDictionaryFrozen.test.ts`).
 
 ### Fixed
-- **Standard terms are no longer flagged.** 18 entries of the bundled dictionary have a tortured form
-  that is their own correct form once a bracketed part is dropped (`diabetic retinopathy` for
+- **Standard terms are no longer flagged.** 20 entries of the bundled dictionary have a tortured form
+  that is their own correct form once a bracketed part is dropped, or one of the alternatives a
+  slash offers there (`benign tumor` for `benign cancer/tumor`; `diabetic retinopathy` for
   `diabetic retinopathy (dr)`, `supervised learning` for `supervised (machine) learning`, `mutual
   information`, `linear programming`, `bag of words`, `traffic patterns`, and others). They were matched,
   so ordinary text was reported as a synonym-replaced version of the same words: on 80 open-access

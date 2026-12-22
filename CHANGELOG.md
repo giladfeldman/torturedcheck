@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+Found by an outside review of 0.2.0 (2026-12-22). Each item is pinned by a test that failed on 0.2.0
+(`tests/falseCleanAndIdentityEntries.test.ts`, `tests/loadDictionaryFrozen.test.ts`).
+
+### Fixed
+- **Standard terms are no longer flagged.** 18 entries of the bundled dictionary have a tortured form
+  that is their own correct form once a bracketed part is dropped (`diabetic retinopathy` for
+  `diabetic retinopathy (dr)`, `supervised learning` for `supervised (machine) learning`, `mutual
+  information`, `linear programming`, `bag of words`, `traffic patterns`, and others). They were matched,
+  so ordinary text was reported as a synonym-replaced version of the same words: on 80 open-access
+  papers, 7 of 13 flags were of this kind. They are now left out of the index and listed in
+  `dictionaryCoverage().identity`.
+- **A dictionary with no matchable entry throws.** Single-word or malformed entries only used to give an
+  empty index and `[]`, which reads as "nothing found".
+- **An index built from another phrase list is refused.** `scanForTorturedPhrases(text, B, indexOfA)`
+  scanned A and reported A's corrections; it now throws.
+- **`getRiskLevel` returns `not_checked` for counts that cannot be real**: a fractional match or word
+  count, an infinite word count, or more matches than words (density above 1,000 per 1,000 words).
+- **`loadDictionary` checks the bundled file and returns it frozen.** A truncated file fails at load, by
+  name; a caller that pushed to the shared `phrases` array used to change every later scan in the process.
+- **Match-dense text is scanned in linear time.** Every candidate was compared with every earlier
+  match; 0.37 MB of text with 3,200 matches took 2.5 s. The matches are the same.
+
+### Added
+- `DictionaryCoverage.identity` and `DictionaryCoverage.effective` (entries that can actually be
+  reported: `indexed` minus whitelisted and duplicate entries).
+
+### Documented, not changed
+- The risk level counts occurrences, so one repeated legitimate term can give `high`; text in another
+  language reads `clean`; reference lists and quoted examples are scanned like body text (README,
+  Limitations).
+
 ## 0.2.0 — 2026-11-18
 
 **Class sweep: one phrase, one reading, and positions in your own text.** This is a deliberate

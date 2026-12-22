@@ -200,6 +200,32 @@ function wordMatch(textWord: string, entryWord: string, last: boolean): number {
 }
 
 /**
+ * The phrase list each index was built from. `scanForTorturedPhrases` refuses an index built
+ * from another list than the dictionary it is given: the scan would report the other list's
+ * phrases and corrections with no sign of the mix-up. An index built by hand has no record
+ * here and is accepted as before.
+ */
+const INDEX_SOURCE = new WeakMap<Map<string, FirstWordEntry[]>, TorturedPhrase[]>();
+
+/**
+ * True when the "tortured" form of an entry reads exactly like its own "correct" form once
+ * anything in round or square brackets is dropped from the correct form:
+ * `diabetic retinopathy` -> `diabetic retinopathy (dr)`, `supervised learning` ->
+ * `supervised (machine) learning`, `traffic patterns` -> `[network] traffic patterns`.
+ * Such an entry names the standard term itself, so matching it flags ordinary text as a
+ * synonym-replaced version of the same words. These entries are never matched; they are
+ * listed in `DictionaryCoverage.identity`.
+ */
+function isIdentityEntry(phrase: TorturedPhrase): boolean {
+  if (typeof phrase?.tortured !== 'string' || typeof phrase?.correct !== 'string') return false;
+  const tortured = entryWords(phrase.tortured).join(' ');
+  if (!tortured) return false;
+  if (tortured === entryWords(phrase.correct).join(' ')) return true;
+  const unbracketed = phrase.correct.replace(/\([^()]*\)|\[[^\[\]]*\]/g, ' ');
+  return tortured === entryWords(unbracketed).join(' ');
+}
+
+/**
  * Build first-word index from dictionary phrases.
  * Maps each first word to all candidate phrases starting with that word.
  *
@@ -210,10 +236,12 @@ function wordMatch(textWord: string, entryWord: string, last: boolean): number {
  */
 export function buildFirstWordIndex(phrases: TorturedPhrase[]): Map<string, FirstWordEntry[]> {
   const index = new Map<string, FirstWordEntry[]>();
+  INDEX_SOURCE.set(index, phrases);
 
   for (const phrase of phrases) {
-    const cleanWords = entryWords(phrase.tortured);
+    const cleanWords = entryWords(phrase?.tortured ?? '');
     if (cleanWords.length < 2) continue; // counted by dictionaryCoverage
+    if (isIdentityEntry(phrase)) continue; // counted by dictionaryCoverage
     const firstWord = cleanWords[0];
 
     const entry: FirstWordEntry = {
@@ -398,6 +426,17 @@ export interface DictionaryCoverage {
    * scanner can only ever report the earlier one and its correction.
    */
   duplicates: string[];
+  /**
+   * Multi-word entries whose tortured form is their own correct form once a bracketed part of
+   * the correct form is dropped (`mutual information` -> `mutual information (mi)`). They name
+   * a standard term and are never matched; they are not counted in `indexed`.
+   */
+  identity: string[];
+  /**
+   * Entries that can actually be reported: `indexed` minus the whitelisted entries and the
+   * duplicates. This is the number to show as "phrases checked".
+   */
+  effective: number;
 }
 
 /**
@@ -405,18 +444,26 @@ export interface DictionaryCoverage {
  * a measured number rather than the dictionary's `totalPhrases` (class sweep 2026-11-18).
  */
 export function dictionaryCoverage(phrases: TorturedPhrase[]): DictionaryCoverage {
-  const cov: DictionaryCoverage = { total: phrases.length, indexed: 0, skippedSingleWord: [], unmatchable: [], whitelisted: [], duplicates: [] };
+  const cov: DictionaryCoverage = {
+    total: phrases.length, indexed: 0, skippedSingleWord: [], unmatchable: [], whitelisted: [], duplicates: [],
+    identity: [], effective: 0,
+  };
   const seen = new Set<string>();
   for (const p of phrases) {
-    const words = entryWords(p.tortured);
-    if (words.length === 0) cov.unmatchable.push(p.tortured);
-    else if (words.length < 2) cov.skippedSingleWord.push(p.tortured);
+    const tortured = typeof p?.tortured === 'string' ? p.tortured : '';
+    const words = entryWords(tortured);
+    if (words.length === 0) cov.unmatchable.push(tortured);
+    else if (words.length < 2) cov.skippedSingleWord.push(tortured);
+    else if (isIdentityEntry(p)) cov.identity.push(tortured);
     else {
       cov.indexed++;
-      if (isWhitelisted(words)) cov.whitelisted.push(p.tortured);
-      const key = `${words.join(' ')}|${entryGaps(p.tortured).join('|')}`;
-      if (seen.has(key)) cov.duplicates.push(p.tortured);
+      const whitelisted = isWhitelisted(words);
+      if (whitelisted) cov.whitelisted.push(tortured);
+      const key = `${words.join(' ')}|${entryGaps(tortured).join('|')}`;
+      const duplicate = seen.has(key);
+      if (duplicate) cov.duplicates.push(tortured);
       seen.add(key);
+      if (!whitelisted && !duplicate) cov.effective++;
     }
   }
   return cov;
@@ -437,12 +484,26 @@ export function scanForTorturedPhrases(
   if (!dictionary || !Array.isArray(dictionary.phrases) || dictionary.phrases.length === 0) {
     throw new Error('scanForTorturedPhrases: the dictionary has no phrases, so nothing can be checked');
   }
+  const index = firstWordIndex ?? buildFirstWordIndex(dictionary.phrases);
+  // An index built from another phrase list would scan that list and report its corrections.
+  const source = INDEX_SOURCE.get(index);
+  if (source !== undefined && source !== dictionary.phrases) {
+    throw new Error('scanForTorturedPhrases: the index was built from a different phrase list than this dictionary');
+  }
+  // A dictionary with entries but none that can be matched (single words, malformed entries)
+  // checks nothing, and that must not look like a clean scan.
+  if (index.size === 0) {
+    throw new Error('scanForTorturedPhrases: no entry of the dictionary can be matched, so nothing can be checked');
+  }
   const { normalized, map } = normalizeWithMap(text);
   const tokens = tokenize(normalized);
-  const index = firstWordIndex ?? buildFirstWordIndex(dictionary.phrases);
 
   const matches: TorturedPhraseMatch[] = [];
-  const coveredRanges: Array<{ start: number; end: number }> = [];
+  // Tokens are visited in text order, so every range covered so far starts at or before the
+  // current token: a candidate overlaps one of them exactly when it starts before the furthest
+  // end covered. (A list of ranges searched for every candidate made a match-dense text
+  // quadratic in its number of matches.)
+  let coveredEnd = 0;
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
@@ -487,14 +548,11 @@ export function scanForTorturedPhrases(
       // Skip whitelisted phrases (PU9). The span is covered, so a shorter entry with the
       // same first word cannot report part of a whitelisted phrase.
       if (isWhitelisted(candidate.words)) {
-        coveredRanges.push({ start: startOffset, end: endOffset });
+        coveredEnd = Math.max(coveredEnd, endOffset);
         break;
       }
 
-      const overlaps = coveredRanges.some(
-        r => startOffset < r.end && endOffset > r.start
-      );
-      if (overlaps) continue;
+      if (startOffset < coveredEnd) continue;
 
       // Map back to the caller's text. The end maps through the last matched character
       // (a ligature expands to two normalised characters that share one source index).
@@ -526,7 +584,7 @@ export function scanForTorturedPhrases(
         context,
       });
 
-      coveredRanges.push({ start: startOffset, end: endOffset });
+      coveredEnd = Math.max(coveredEnd, endOffset);
       break;
     }
   }
@@ -575,6 +633,15 @@ export function getRiskLevel(
   // A match count that is not a finite non-negative number is a failed scan, not a result.
   if (!Number.isFinite(matchCount) || matchCount < 0) {
     return { level: 'not_checked', description: 'No valid match count: nothing was checked' };
+  }
+  // Counts are whole numbers, and every match holds at least two words: a fractional count,
+  // a fractional or infinite word count, or more matches than words is a caller's error, and
+  // a level computed from it would hide that error.
+  if (!Number.isInteger(matchCount)) {
+    return { level: 'not_checked', description: 'No valid match count: nothing was checked' };
+  }
+  if (wordCount !== undefined && (!Number.isInteger(wordCount) || matchCount > wordCount)) {
+    return { level: 'not_checked', description: 'Match count and word count do not fit together: nothing was checked' };
   }
   if (matchCount === 0) return { level: 'clean', description: 'No tortured phrases detected' };
 

@@ -89,7 +89,7 @@ describe('torturedcheck: dictionary entries are tokenised exactly like text', ()
     const cov = dictionaryCoverage(dict.phrases);
     expect(cov.unmatchable).toEqual([]);
     expect(cov.total).toBe(dict.phrases.length);
-    expect(cov.indexed + cov.skippedSingleWord.length + cov.unmatchable.length).toBe(cov.total);
+    expect(cov.indexed + cov.identity.length + cov.skippedSingleWord.length + cov.unmatchable.length).toBe(cov.total);
   });
   it('every shipped multi-word entry is found in its own text', () => {
     const dict = loadDictionaryFrom();
@@ -100,9 +100,10 @@ describe('torturedcheck: dictionary entries are tokenised exactly like text', ()
       const m = scanForTorturedPhrases(`In this text ${p.tortured} appears.`, dict, index);
       if (m.length === 0) missed.push(p.tortured);
     }
-    // Whitelisted entries are suppressed on purpose; everything else must be found.
+    // Whitelisted entries are suppressed on purpose, and an entry that is its own correct
+    // form is never matched; everything else must be found.
     const cov = dictionaryCoverage(dict.phrases);
-    expect(missed.filter(x => !cov.whitelisted.includes(x))).toEqual([]);
+    expect(missed.filter(x => !cov.whitelisted.includes(x) && !cov.identity.includes(x))).toEqual([]);
   });
 });
 

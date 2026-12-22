@@ -26,6 +26,30 @@ export function loadDictionary(): TorturedPhrasesDictionary {
   // copied to dist/data/tortured-phrases.json by the copy-data build step.
   const dataPath = join(getDirname(), 'data', 'tortured-phrases.json');
   const raw = readFileSync(dataPath, 'utf-8');
-  cachedDictionary = JSON.parse(raw) as TorturedPhrasesDictionary;
+  cachedDictionary = validateDictionary(JSON.parse(raw), dataPath);
   return cachedDictionary;
+}
+
+/**
+ * The bundled file is checked before it is cached: a truncated or corrupted copy must fail
+ * here, by name, and not later as a scan that finds nothing. The result is frozen, since
+ * every caller in the process shares it: a caller that pushed to or sorted `phrases` used to
+ * change every later scan.
+ */
+export function validateDictionary(parsed: unknown, dataPath: string): TorturedPhrasesDictionary {
+  const d = parsed as TorturedPhrasesDictionary;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.phrases) || d.phrases.length === 0) {
+    throw new Error(`loadDictionary: ${dataPath} holds no phrase list`);
+  }
+  for (const p of d.phrases) {
+    if (!p || typeof p.tortured !== 'string' || typeof p.correct !== 'string' || !p.tortured.trim()) {
+      throw new Error(`loadDictionary: ${dataPath} holds an entry without a tortured and a correct form`);
+    }
+    Object.freeze(p);
+  }
+  if (typeof d.totalPhrases === 'number' && d.totalPhrases !== d.phrases.length) {
+    throw new Error(`loadDictionary: ${dataPath} declares ${d.totalPhrases} phrases and holds ${d.phrases.length}`);
+  }
+  Object.freeze(d.phrases);
+  return Object.freeze(d);
 }

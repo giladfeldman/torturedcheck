@@ -268,10 +268,13 @@ describe('PHRASE_WHITELIST — precision guard (PU9 + domain terms, 2026-06-08)'
   // `PHRASE_WHITELIST.has(...)` check still passed all 30 tests, so the guard
   // could regress silently. These tests fail if the check is removed or a
   // curated entry is dropped, protecting the observed 100% precision on real
-  // papers. Each scans a dictionary whose ONLY entry is the whitelisted phrase
-  // (so a non-zero result can only mean the whitelist failed).
+  // papers. Each scans a dictionary that holds the whitelisted phrase and one
+  // control entry that no test sentence contains (so a non-zero result can only
+  // mean the whitelist failed). The control is needed because a dictionary of
+  // whitelisted terms alone can check nothing, and the scan refuses it.
+  const CONTROL_ENTRY = { tortured: 'zzqx control phrase', correct: 'control' };
   function scanOne(tortured: string, correct: string, sentence: string): TorturedPhraseMatch[] {
-    const dict = { ...TEST_DICTIONARY, phrases: [{ tortured, correct }] };
+    const dict = { ...TEST_DICTIONARY, phrases: [{ tortured, correct }, CONTROL_ENTRY] };
     return scanForTorturedPhrases(sentence, dict, buildFirstWordIndex(dict.phrases));
   }
 

@@ -99,6 +99,11 @@ describe('an index built from another phrase list is refused', () => {
     expect(scanForTorturedPhrases(text, both, buildFirstWordIndex(both.phrases.slice())).length).toBe(2);
     expect(scanForTorturedPhrases(text, both, buildFirstWordIndex(structuredClone(both.phrases))).length).toBe(2);
   });
+  it('an index of the dictionary with entries added is accepted, and scans both', () => {
+    const more = buildFirstWordIndex([...B.phrases, { tortured: 'zorble quux', correct: 'foo bar' }]);
+    expect(scanForTorturedPhrases('counterfeit consciousness and zorble quux', B, more).map((m) => m.tortured))
+      .toEqual(['counterfeit consciousness', 'zorble quux']);
+  });
   it('control: index of B with dictionary B scans B', () => {
     expect(scanForTorturedPhrases('counterfeit consciousness and bosom peril', B, buildFirstWordIndex(B.phrases)).map((m) => m.tortured))
       .toEqual(['counterfeit consciousness']);

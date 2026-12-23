@@ -17,11 +17,13 @@ Found by an outside review of 0.2.0 (2026-12-22). Each item is pinned by a test 
 - **A dictionary with no matchable entry throws.** Single-word or malformed entries only used to give an
   empty index and `[]`, which reads as "nothing found".
 - **An index built from another phrase list is refused.** `scanForTorturedPhrases(text, B, indexOfA)`
-  scanned A and reported A's corrections; it now throws.
+  scanned A and reported A's corrections; it now throws. An index of part of the dictionary (a filtered
+  list) and an index of the dictionary with entries added are accepted.
 - **`getRiskLevel` returns `not_checked` for counts that cannot be real**: a fractional match or word
   count, an infinite word count, or more matches than words (density above 1,000 per 1,000 words).
 - **`loadDictionary` checks the bundled file and returns it frozen.** A truncated file fails at load, by
   name; a caller that pushed to the shared `phrases` array used to change every later scan in the process.
+  **Such a caller now gets a `TypeError`: copy the list first (`[...loadDictionary().phrases, extra]`).**
 - **Match-dense text is scanned in linear time.** Every candidate was compared with every earlier
   match; 0.37 MB of text with 3,200 matches took 2.5 s. The matches are the same.
 

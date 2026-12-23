@@ -85,7 +85,7 @@ console.log(risk.level, '-', risk.description);
 |---|---|---|
 | `loadDictionary` | `() => TorturedPhrasesDictionary` | Reads the bundled `dist/data/tortured-phrases.json`, checks it (a phrase list, a tortured and a correct form in every entry, `totalPhrases` equal to the number of entries; a truncated or corrupted file throws) and caches it for the life of the process. The returned object is frozen, because every caller shares it: copy `phrases` if you need to change the list. |
 | `buildFirstWordIndex` | `(phrases: TorturedPhrase[]) => Map<string, FirstWordEntry[]>` | Indexes the phrases by their first word, reading each entry with the same `normalizeText` + `tokenize` as the text. Phrases with fewer than two words are skipped, and so are entries whose tortured form is their own correct form (see `identity` below); longer phrases are tried first. |
-| `scanForTorturedPhrases` | `(text, dictionary, firstWordIndex?) => TorturedPhraseMatch[]` | Runs the detection. If `firstWordIndex` is omitted, the index is rebuilt from `dictionary.phrases` on every call, so pass a prebuilt index when you scan many texts. Throws if `text` is not a string, if the dictionary has no phrases or none that can be matched (single words or malformed entries only), or if `firstWordIndex` was built by `buildFirstWordIndex` from another phrase list than `dictionary.phrases`, so a scan that could not run, or ran on another list, never looks like a clean one. |
+| `scanForTorturedPhrases` | `(text, dictionary, firstWordIndex?) => TorturedPhraseMatch[]` | Runs the detection. If `firstWordIndex` is omitted, the index is rebuilt from `dictionary.phrases` on every call, so pass a prebuilt index when you scan many texts. Throws if `text` is not a string, if the dictionary has no phrases or none that can be matched (only single words, malformed entries, whitelisted terms or terms that are their own correct form), or if `firstWordIndex` was built by `buildFirstWordIndex` from another phrase list than `dictionary.phrases` (part of that list, or that list with entries added, is accepted; an index of part of the list scans for that part only), so a scan that could not run, or ran on another list, never looks like a clean one. |
 | `getRiskLevel` | `(matchCount, wordCount?) => { level, description }` | Rates the whole document from the match count and the match density. A `wordCount` of 0 or less, a count that is not a whole number of 0 or more, or more matches than words gives `not_checked`. It counts occurrences: pass the number of matches, and read the note under Limitations about one phrase used many times. |
 | `dictionaryCoverage` | `(phrases: TorturedPhrase[]) => DictionaryCoverage` | Counts what the scanner can and cannot see of a dictionary, so "N phrases checked" is measured rather than read from `totalPhrases`. |
 | `normalizeWithMap` | `(text) => { normalized, map }` | The normalisation behind `normalizeText`, plus `map`: for each character of `normalized`, the index of the character of `text` it came from (`map[normalized.length] === text.length`). |
@@ -137,7 +137,7 @@ matching index), for example a newer PPS export.
 | `unmatchable` | Entries in which no word survives tokenisation. Empty for the bundled dictionary. |
 | `whitelisted` | Indexed entries suppressed on purpose (see Whitelist). 6 in the bundled dictionary. |
 | `duplicates` | Entries that read exactly like an earlier entry (same words, same separators), so only the earlier entry and its correction can ever be reported. |
-| `identity` | Multi-word entries whose tortured form is their own correct form once a bracketed part of the correct form is dropped (`mutual information` for `mutual information (mi)`, `supervised learning` for `supervised (machine) learning`). They name a standard term, so they are never matched and are not in `indexed`. 18 in the bundled dictionary. |
+| `identity` | Multi-word entries whose tortured form is their own correct form once a bracketed part of the correct form is dropped (`mutual information` for `mutual information (mi)`, `supervised learning` for `supervised (machine) learning`), or one of its slash alternatives is chosen (`benign tumor` for `benign cancer/tumor`). They name a standard term, so they are never matched and are not in `indexed`. 20 in the bundled dictionary. |
 | `effective` | Entries that can actually be reported: `indexed` minus the whitelisted entries and the duplicates. Use this number for "phrases checked". |
 
 **`FirstWordEntry`**, the value type of the index. It is not exported by name:
@@ -200,7 +200,7 @@ phrases.
 
 - **Recall is limited to the dictionary.** The scan finds only phrases in the bundled
   snapshot. New paraphrases, or inflected forms the snapshot does not list, are not found.
-- **Every entry is searchable.** Since 0.2.0 the dictionary and the text are read by the
+- **Every entry but 26 can be reported.** Since 0.2.0 the dictionary and the text are read by the
   same tokenizer, so every indexed entry (7,922 of the 7,942) is found in a sentence of its
   own, except the 6 that are whitelisted on purpose (`tests/parityMatrix.test.ts`). The other
   20 entries are their own correct form (`diabetic retinopathy` for `diabetic retinopathy (dr)`,

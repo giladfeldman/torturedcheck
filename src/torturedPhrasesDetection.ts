@@ -533,10 +533,11 @@ export function scanForTorturedPhrases(
   }
   const index = firstWordIndex ?? buildFirstWordIndex(dictionary.phrases);
   // An index built from another phrase list would scan that list and report its corrections.
-  // An index over part of the dictionary (a filtered list, a copy) is the caller's choice of what
-  // to scan for and is accepted.
+  // An index over part of the dictionary (a filtered list, a copy), or over the whole of it with
+  // entries added, is the caller's choice of what to scan for and is accepted.
   const source = INDEX_SOURCE.get(index);
-  if (source !== undefined && source !== dictionary.phrases && !isPartOf(source, dictionary.phrases)) {
+  if (source !== undefined && source !== dictionary.phrases &&
+      !isPartOf(source, dictionary.phrases) && !isPartOf(dictionary.phrases, source)) {
     throw new Error('scanForTorturedPhrases: the index was built from a different phrase list than this dictionary');
   }
   // A dictionary with entries but none that can be reported (single words, malformed entries,

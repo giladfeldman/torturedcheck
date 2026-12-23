@@ -39,7 +39,7 @@ Pin a tag:
 ```jsonc
 // package.json
 "dependencies": {
-  "torturedcheck": "github:giladfeldman/torturedcheck#v0.2.0"
+  "torturedcheck": "github:giladfeldman/torturedcheck#v0.3.0"
 }
 ```
 
@@ -278,6 +278,6 @@ Versions released before 2026-11-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *torturedcheck: tortured-phrase detection for academic documents* (Version 0.2.0) [Computer software]. https://github.com/giladfeldman/torturedcheck#readme
+> Feldman, G. (2026). *torturedcheck: tortured-phrase detection for academic documents* (Version 0.3.0) [Computer software]. https://github.com/giladfeldman/torturedcheck#readme
 
 <!-- license-citation:end -->

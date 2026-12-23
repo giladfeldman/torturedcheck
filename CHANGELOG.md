@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-23
 
 Found by an outside review of 0.2.0 (2026-12-22). Each item is pinned by a test that failed on 0.2.0
 (`tests/falseCleanAndIdentityEntries.test.ts`, `tests/loadDictionaryFrozen.test.ts`).
